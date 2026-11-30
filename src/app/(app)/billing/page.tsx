@@ -160,37 +160,52 @@ function ReceiptModal({
   receipt: ReceiptData
   onClose: () => void
 }) {
-  const openWhatsApp = () => {
+  const buildReceiptText = (bold = true) => {
+    const b = (s: string) => bold ? `*${s}*` : s
+    const em = (s: string) => bold ? `_${s}_` : s
     const lines = receipt.items
       .map(i =>
         `  • ${i.title}${i.isbn ? ` (${i.isbn})` : ''}\n    ${i.qty} x ₹${i.rate.toFixed(2)} = ₹${i.total.toFixed(2)}`
       )
       .join('\n')
 
-    const msg = [
-      '*IFT Sales Receipt*',
+    return [
+      b('IFT Sales Receipt'),
       `Bill No: ${receipt.invoiceNo}  |  Date: ${receipt.date}`,
       `Customer: ${receipt.customerName}`,
       receipt.customerPhone ? `Phone: ${receipt.customerPhone}` : '',
       `Payment: ${receipt.paymentMode.toUpperCase()}`,
       '',
-      '*Items Purchased:*',
+      b('Items Purchased:'),
       lines,
       '',
       `Subtotal MRP : ₹${receipt.subtotalMrp.toFixed(2)}`,
       `Discount      : -₹${receipt.totalDiscount.toFixed(2)}`,
-      `*Grand Total  : ₹${receipt.grandTotal.toFixed(2)}*`,
+      b(`Grand Total  : ₹${receipt.grandTotal.toFixed(2)}`),
       '',
-      '_May Almighty increase us in knowledge_',
-      '_Islamic Foundation Trust, Chennai — www.iftchennai.in_',
+      em('May Almighty increase us in knowledge'),
+      em('Islamic Foundation Trust, Chennai — www.iftchennai.in'),
     ]
       .filter(l => l !== null)
       .join('\n')
+  }
 
+  const openWhatsApp = () => {
+    const msg = buildReceiptText(true)
     const digits = receipt.customerPhone.replace(/\D/g, '')
     const phone  = digits ? (digits.startsWith('91') ? digits : `91${digits}`) : ''
     const base   = phone ? `https://wa.me/${phone}` : 'https://wa.me/'
     window.open(`${base}?text=${encodeURIComponent(msg)}`, '_blank')
+  }
+
+  const openSMS = () => {
+    const msg = buildReceiptText(false)
+    const digits = receipt.customerPhone.replace(/\D/g, '')
+    const phone  = digits ? (digits.startsWith('91') ? digits : `91${digits}`) : ''
+    const href = phone
+      ? `sms:${phone}?body=${encodeURIComponent(msg)}`
+      : `sms:?body=${encodeURIComponent(msg)}`
+    window.open(href, '_self')
   }
 
   return (
@@ -301,17 +316,25 @@ function ReceiptModal({
         </div>
 
         {/* Actions */}
-        <div className="p-4 border-t border-gray-100 flex gap-3">
+        <div className="p-4 border-t border-gray-100 flex flex-wrap gap-2">
           <button
             onClick={() => generateReceiptPDF(receipt)}
-            className="btn-outline flex-1"
+            className="btn-outline flex-1 min-w-[100px]"
           >
             <Printer size={15} />
-            Print PDF
+            PDF
+          </button>
+          <button
+            onClick={openSMS}
+            className="btn flex-1 min-w-[100px] text-white font-semibold"
+            style={{ background: '#3B82F6' }}
+          >
+            <Smartphone size={15} />
+            SMS
           </button>
           <button
             onClick={openWhatsApp}
-            className="btn flex-1 text-white font-semibold"
+            className="btn flex-1 min-w-[100px] text-white font-semibold"
             style={{ background: '#25D366' }}
           >
             <MessageCircle size={15} />
@@ -817,10 +840,29 @@ export default function BillingPage() {
                           {item.isbn && (
                             <p className="text-xs text-gray-400 mt-0.5">{item.isbn}</p>
                           )}
-                          {/* Show rate on mobile since MRP/Disc% columns are hidden */}
-                          <p className="text-xs text-gray-400 mt-0.5 md:hidden">
-                            ₹{item.mrp}{item.discountPct > 0 ? ` · ${item.discountPct}% off · ₹${item.rate.toFixed(2)}` : ''}
-                          </p>
+                          {/* Mobile: MRP + editable discount */}
+                          <div className="flex items-center gap-2 mt-1 md:hidden text-xs">
+                            <span className="text-gray-400">₹{item.mrp}</span>
+                            <span className="text-gray-300">·</span>
+                            <div className="inline-flex items-center gap-0.5 bg-gray-50 rounded px-1.5 py-0.5">
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                value={item.discountPct}
+                                onChange={e => updateDiscount(item.materialId, parseFloat(e.target.value))}
+                                onFocus={e => e.target.select()}
+                                className="w-10 text-center text-xs bg-transparent border-none outline-none focus:ring-0 p-0 tabular-nums"
+                              />
+                              <span className="text-gray-400">%off</span>
+                            </div>
+                            {item.discountPct > 0 && (
+                              <>
+                                <span className="text-gray-300">·</span>
+                                <span className="text-emerald-600 font-medium">₹{item.rate.toFixed(2)}</span>
+                              </>
+                            )}
+                          </div>
                         </td>
                         <td>
                           <div className="flex items-center justify-center gap-1">
